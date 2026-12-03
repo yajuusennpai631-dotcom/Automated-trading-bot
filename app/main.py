@@ -1,0 +1,132 @@
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
+from sqlalchemy.orm import Session
+
+from app import models
+from app.database import Base, engine, get_db
+from app.schemas import (
+    MarketAnalysisRequest,
+    SavedSimulation,
+    SimulationRequest,
+    SimulationResult,
+)
+from app.services.ai_analyst import explain_market_metrics
+from app.services.market_data import generate_demo_candles
+from app.services.simulation import simulate_scenario
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(
+    title="Automated Trading Bot",
+    description="Market analysis and paper-simulation development platform.",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard():
+    return """
+    <!doctype html>
+    <html lang="ja">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Automated Trading Bot</title>
+      <style>
+        body{font-family:system-ui,sans-serif;max-width:900px;margin:48px auto;padding:0 20px;background:#101418;color:#eef2f5}
+        main{background:#1b2229;border:1px solid #303a44;border-radius:14px;padding:24px}
+        a{color:#8bd5ca}code{background:#101418;padding:3px 6px;border-radius:5px}
+        .tag{color:#8bd5ca;font-weight:700}
+      </style>
+    </head>
+    <body>
+      <main>
+        <p class="tag">SIMULATION MODE</p>
+        <h1>Automated Trading Bot</h1>
+        <p>暗号資産の市場分析・仮想シミュレーション開発環境です。</p>
+        <p>実際の取引所への接続や注文執行は行いません。</p>
+        <ul>
+          <li><a href="/docs">API documentation</a></li>
+          <li><a href="/health">Health check</a></li>
+          <li><a href="/api/market/demo">Demo market data</a></li>
+        </ul>
+      </main>
+    </body>
+    </html>
+    """
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "mode": "simulation"}
+
+
+@app.get("/api/market/demo")
+def demo_market():
+    return generate_demo_candles()
+
+
+@app.post("/api/simulations", response_model=SavedSimulation)
+def create_simulation(
+    request: SimulationRequest,
+    db: Session = Depends(get_db),
+):
+    result = simulate_scenario(**request.model_dump())
+    record = models.SimulationRun(
+        initial_cash=result["initial_cash"],
+        price_change_pct=result["price_change_pct"],
+        exposure_pct=result["exposure_pct"],
+        fee_rate_pct=request.fee_rate_pct,
+        ending_value=result["ending_value"],
+        profit_loss=result["profit_loss"],
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return SavedSimulation(id=record.id, created_at=record.created_at, **result)
+
+
+@app.get("/api/simulations", response_model=list[SavedSimulation])
+def list_simulations(db: Session = Depends(get_db)):
+    records = (
+        db.query(models.SimulationRun)
+        .order_by(models.SimulationRun.created_at.desc())
+        .limit(50)
+        .all()
+    )
+    return [
+        SavedSimulation(
+            id=record.id,
+            created_at=record.created_at,
+            initial_cash=record.initial_cash,
+            invested_amount=record.initial_cash * record.exposure_pct / 100,
+            exposure_pct=record.exposure_pct,
+            price_change_pct=record.price_change_pct,
+            entry_fee=record.initial_cash * record.exposure_pct / 100 * record.fee_rate_pct / 100,
+            exit_fee=0,
+            ending_value=record.ending_value,
+            profit_loss=record.profit_loss,
+            profit_loss_pct=record.profit_loss / record.initial_cash * 100,
+        )
+        for record in records
+    ]
+
+
+@app.post("/api/analysis")
+def analyze_market(request: MarketAnalysisRequest):
+    try:
+        explanation = explain_market_metrics(**request.model_dump())
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Groq API request failed") from exc
+
+    return {"symbol": request.symbol, "explanation": explanation}
