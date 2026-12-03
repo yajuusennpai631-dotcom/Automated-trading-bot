@@ -6,12 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.database import Base, engine, get_db
-from app.schemas import (
-    MarketAnalysisRequest,
-    SavedSimulation,
-    SimulationRequest,
-    SimulationResult,
-)
+from app.schemas import MarketAnalysisRequest, SavedSimulation, SimulationRequest
 from app.services.ai_analyst import explain_market_metrics
 from app.services.market_data import generate_demo_candles
 from app.services.simulation import simulate_scenario
@@ -43,7 +38,7 @@ def dashboard():
       <style>
         body{font-family:system-ui,sans-serif;max-width:900px;margin:48px auto;padding:0 20px;background:#101418;color:#eef2f5}
         main{background:#1b2229;border:1px solid #303a44;border-radius:14px;padding:24px}
-        a{color:#8bd5ca}code{background:#101418;padding:3px 6px;border-radius:5px}
+        a{color:#8bd5ca}
         .tag{color:#8bd5ca;font-weight:700}
       </style>
     </head>
@@ -81,12 +76,8 @@ def create_simulation(
 ):
     result = simulate_scenario(**request.model_dump())
     record = models.SimulationRun(
-        initial_cash=result["initial_cash"],
-        price_change_pct=result["price_change_pct"],
-        exposure_pct=result["exposure_pct"],
+        **result,
         fee_rate_pct=request.fee_rate_pct,
-        ending_value=result["ending_value"],
-        profit_loss=result["profit_loss"],
     )
     db.add(record)
     db.commit()
@@ -107,14 +98,14 @@ def list_simulations(db: Session = Depends(get_db)):
             id=record.id,
             created_at=record.created_at,
             initial_cash=record.initial_cash,
-            invested_amount=record.initial_cash * record.exposure_pct / 100,
+            invested_amount=record.invested_amount,
             exposure_pct=record.exposure_pct,
             price_change_pct=record.price_change_pct,
-            entry_fee=record.initial_cash * record.exposure_pct / 100 * record.fee_rate_pct / 100,
-            exit_fee=0,
+            entry_fee=record.entry_fee,
+            exit_fee=record.exit_fee,
             ending_value=record.ending_value,
             profit_loss=record.profit_loss,
-            profit_loss_pct=record.profit_loss / record.initial_cash * 100,
+            profit_loss_pct=record.profit_loss_pct,
         )
         for record in records
     ]
