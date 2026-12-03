@@ -16,8 +16,12 @@ class SimulationRun(Base):
         nullable=False,
     )
     initial_cash: Mapped[float] = mapped_column(Float, nullable=False)
+    invested_amount: Mapped[float] = mapped_column(Float, nullable=False)
     price_change_pct: Mapped[float] = mapped_column(Float, nullable=False)
     exposure_pct: Mapped[float] = mapped_column(Float, nullable=False)
     fee_rate_pct: Mapped[float] = mapped_column(Float, nullable=False)
+    entry_fee: Mapped[float] = mapped_column(Float, nullable=False)
+    exit_fee: Mapped[float] = mapped_column(Float, nullable=False)
     ending_value: Mapped[float] = mapped_column(Float, nullable=False)
     profit_loss: Mapped[float] = mapped_column(Float, nullable=False)
+    profit_loss_pct: Mapped[float] = mapped_column(Float, nullable=False)
