@@ -8,6 +8,10 @@ Python-based crypto market analysis and paper-simulation foundation.
 
 - FastAPI application and health endpoint
 - Deterministic synthetic market candles for development
+- SMA and RSI indicator calculations
+- Historical-candle SMA crossover backtesting with next-candle execution
+- Fee, slippage, drawdown, win-rate, and equity-curve reporting
+- Persistent backtest result history
 - Fee-aware portfolio scenario simulation
 - Optional Groq-powered market commentary
 - SQLAlchemy persistence for simulation results
@@ -69,11 +73,14 @@ Never commit a real API key or production database URL.
 
 - `GET /health` — application health
 - `GET /api/market/demo` — synthetic demo candles
+- `POST /api/market/indicators` — calculate SMA and RSI for supplied candles
+- `POST /api/backtests` — run and save an educational historical backtest
+- `GET /api/backtests` — list recent backtests
 - `POST /api/simulations` — run and save a fee-aware scenario
 - `GET /api/simulations` — list recent scenarios
 - `POST /api/analysis` — explain supplied market metrics with Groq
 
-The demo market data is generated locally and is not live exchange data. The simulation endpoint models a single hypothetical price movement and exposure; it is not a trading strategy or a prediction.
+The demo market data is generated locally and is not live exchange data. The backtest accepts caller-supplied historical candles and uses a simple long-only SMA crossover as an educational example. Signals are evaluated at candle close and simulated at the following candle open. Fees and slippage are configurable assumptions, not exact venue costs. Backtest results are historical simulations, not forecasts or evidence of future performance.
 
 ## Tests
 
