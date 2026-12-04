@@ -126,6 +126,10 @@ def run_sma_backtest(
         })
         cash += proceeds
         equity_curve[-1]["equity"] = round(cash, 8)
+        peak_equity = max(peak_equity, cash)
+        if peak_equity > 0:
+            final_drawdown = (peak_equity - cash) / peak_equity * 100
+            max_drawdown_pct = max(max_drawdown_pct, final_drawdown)
 
     ending_equity = cash
     wins = sum(1 for trade in trades if trade["profit_loss"] > 0)
