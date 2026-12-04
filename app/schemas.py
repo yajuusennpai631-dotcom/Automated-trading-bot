@@ -73,3 +73,10 @@ class BacktestRequest(BaseModel):
         if len(self.candles) < self.slow_period + 2:
             raise ValueError("not enough candles for the selected periods")
         return self
+
+
+
+class IndicatorsRequest(BaseModel):
+    candles: list[CandleInput] = Field(min_length=2, max_length=10000)
+    sma_period: int = Field(default=20, ge=2, le=500)
+    rsi_period: int = Field(default=14, ge=2, le=500)
