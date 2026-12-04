@@ -36,6 +36,7 @@ def run_sma_backtest(
     entry_cost = 0.0
     entry_price = 0.0
     entry_time = ""
+    entry_signal_time = ""
     trades = []
     equity_curve = []
     fee_rate = fee_rate_pct / 100
@@ -69,6 +70,7 @@ def run_sma_backtest(
             entry_cost = allocation
             entry_price = execution_price
             entry_time = candle.timestamp
+            entry_signal_time = candles[signal_index].timestamp
             cash -= allocation
 
         elif should_exit and quantity > 0:
@@ -78,6 +80,8 @@ def run_sma_backtest(
             proceeds = gross_proceeds - exit_fee
             pnl = proceeds - entry_cost
             trades.append({
+                "entry_signal_time": entry_signal_time,
+                "exit_signal_time": candles[signal_index].timestamp,
                 "entry_time": entry_time,
                 "exit_time": candle.timestamp,
                 "entry_price": round(entry_price, 8),
@@ -92,6 +96,7 @@ def run_sma_backtest(
             entry_cost = 0.0
             entry_price = 0.0
             entry_time = ""
+            entry_signal_time = ""
 
         marked_equity = cash + quantity * candle.close
         equity_curve.append({"timestamp": candle.timestamp, "equity": round(marked_equity, 8)})
@@ -108,6 +113,8 @@ def run_sma_backtest(
         proceeds = gross_proceeds - exit_fee
         pnl = proceeds - entry_cost
         trades.append({
+            "entry_signal_time": entry_signal_time,
+            "exit_signal_time": None,
             "entry_time": entry_time,
             "exit_time": last_candle.timestamp,
             "entry_price": round(entry_price, 8),
