@@ -34,3 +34,42 @@ class MarketAnalysisRequest(BaseModel):
     last_price: float = Field(gt=0)
     change_pct: float = Field(ge=-100, le=1_000)
     volume: float = Field(ge=0)
+
+
+
+from pydantic import model_validator
+
+
+class CandleInput(BaseModel):
+    timestamp: str = Field(min_length=1, max_length=64)
+    open: float = Field(gt=0)
+    high: float = Field(gt=0)
+    low: float = Field(gt=0)
+    close: float = Field(gt=0)
+    volume: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_ohlc(self):
+        if self.high < max(self.open, self.close, self.low):
+            raise ValueError("high must be the highest candle price")
+        if self.low > min(self.open, self.close, self.high):
+            raise ValueError("low must be the lowest candle price")
+        return self
+
+
+class BacktestRequest(BaseModel):
+    candles: list[CandleInput] = Field(min_length=10, max_length=10000)
+    initial_cash: float = Field(gt=0, le=1_000_000_000)
+    fast_period: int = Field(ge=2, le=100)
+    slow_period: int = Field(ge=3, le=500)
+    exposure_pct: float = Field(gt=0, le=100)
+    fee_rate_pct: float = Field(default=0.1, ge=0, le=5)
+    slippage_pct: float = Field(default=0.05, ge=0, le=5)
+
+    @model_validator(mode="after")
+    def validate_periods(self):
+        if self.fast_period >= self.slow_period:
+            raise ValueError("fast_period must be smaller than slow_period")
+        if len(self.candles) < self.slow_period + 2:
+            raise ValueError("not enough candles for the selected periods")
+        return self
