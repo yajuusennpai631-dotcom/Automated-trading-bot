@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.database import Base, engine, get_db
-from app.schemas import BacktestRequest, MarketAnalysisRequest, SavedSimulation, SimulationRequest
+from app.schemas import BacktestRequest, IndicatorsRequest, MarketAnalysisRequest, SavedSimulation, SimulationRequest
 from app.services.ai_analyst import explain_market_metrics
 from app.services.backtest import Candle, run_sma_backtest
+from app.services.indicators import rsi, sma
 from app.services.market_data import generate_demo_candles
 from app.services.simulation import simulate_scenario
 
@@ -172,3 +173,27 @@ def list_backtests(db: Session = Depends(get_db)):
         }
         for record in records
     ]
+
+
+
+@app.post("/api/market/indicators")
+def calculate_market_indicators(request: IndicatorsRequest):
+    closes = [candle.close for candle in request.candles]
+    return {
+        "sma_period": request.sma_period,
+        "rsi_period": request.rsi_period,
+        "indicators": [
+            {
+                "timestamp": candle.timestamp,
+                "close": candle.close,
+                "sma": sma_values[index],
+                "rsi": rsi_values[index],
+            }
+            for index, candle in enumerate(request.candles)
+        ],
+        "source": "user_supplied_candles",
+        "real_orders_enabled": False,
+    } | {
+        "sma_values": sma_values,
+        "rsi_values": rsi_values,
+    }
