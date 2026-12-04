@@ -45,27 +45,31 @@ def run_sma_backtest(
     max_drawdown_pct = 0.0
 
     for index, candle in enumerate(candles):
+        signal_index = index - 1
+        previous_index = index - 2
         should_enter = False
         should_exit = False
 
-        if index > 0 and fast_values[index] is not None and slow_values[index] is not None:
-            previous_fast = fast_values[index - 1]
-            previous_slow = slow_values[index - 1]
-            if previous_fast is not None and previous_slow is not None:
-                should_enter = previous_fast <= previous_slow and fast_values[index] > slow_values[index]
-                should_exit = previous_fast >= previous_slow and fast_values[index] < slow_values[index]
+        if previous_index >= 0 and slow_values[signal_index] is not None:
+            previous_fast = fast_values[previous_index]
+            previous_slow = slow_values[previous_index]
+            current_fast = fast_values[signal_index]
+            current_slow = slow_values[signal_index]
+            if all(value is not None for value in (
+                previous_fast, previous_slow, current_fast, current_slow
+            )):
+                should_enter = previous_fast <= previous_slow and current_fast > current_slow
+                should_exit = previous_fast >= previous_slow and current_fast < current_slow
 
-        if should_enter and quantity == 0 and index + 1 < len(candles):
-            next_candle = candles[index + 1]
-            execution_price = next_candle.open * (1 + slippage)
+        if should_enter and quantity == 0:
+            execution_price = candle.open * (1 + slippage)
             allocation = cash * exposure
             entry_fee = allocation * fee_rate
-            spend = allocation
-            quantity = max((spend - entry_fee) / execution_price, 0.0)
-            entry_cost = spend
+            quantity = max((allocation - entry_fee) / execution_price, 0.0)
+            entry_cost = allocation
             entry_price = execution_price
-            entry_time = next_candle.timestamp
-            cash -= spend
+            entry_time = candle.timestamp
+            cash -= allocation
 
         elif should_exit and quantity > 0:
             execution_price = candle.open * (1 - slippage)
@@ -114,11 +118,9 @@ def run_sma_backtest(
             "return_pct": round((pnl / entry_cost) * 100, 6) if entry_cost else 0.0,
         })
         cash += proceeds
-        quantity = 0.0
         equity_curve[-1]["equity"] = round(cash, 8)
 
     ending_equity = cash
-    total_return_pct = (ending_equity / initial_cash - 1) * 100
     wins = sum(1 for trade in trades if trade["profit_loss"] > 0)
     losses = sum(1 for trade in trades if trade["profit_loss"] < 0)
 
@@ -126,7 +128,7 @@ def run_sma_backtest(
         "initial_cash": round(initial_cash, 8),
         "ending_equity": round(ending_equity, 8),
         "profit_loss": round(ending_equity - initial_cash, 8),
-        "total_return_pct": round(total_return_pct, 6),
+        "total_return_pct": round((ending_equity / initial_cash - 1) * 100, 6),
         "max_drawdown_pct": round(max_drawdown_pct, 6),
         "trade_count": len(trades),
         "win_rate_pct": round((wins / len(trades)) * 100, 6) if trades else 0.0,
