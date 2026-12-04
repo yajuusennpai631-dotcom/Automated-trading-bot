@@ -1,3 +1,4 @@
+import json
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -6,8 +7,9 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.database import Base, engine, get_db
-from app.schemas import MarketAnalysisRequest, SavedSimulation, SimulationRequest
+from app.schemas import BacktestRequest, MarketAnalysisRequest, SavedSimulation, SimulationRequest
 from app.services.ai_analyst import explain_market_metrics
+from app.services.backtest import Candle, run_sma_backtest
 from app.services.market_data import generate_demo_candles
 from app.services.simulation import simulate_scenario
 
@@ -121,3 +123,52 @@ def analyze_market(request: MarketAnalysisRequest):
         raise HTTPException(status_code=502, detail="Groq API request failed") from exc
 
     return {"symbol": request.symbol, "explanation": explanation}
+
+
+
+@app.post("/api/backtests")
+def create_backtest(
+    request: BacktestRequest,
+    db: Session = Depends(get_db),
+):
+    candles = [Candle(**candle.model_dump()) for candle in request.candles]
+    parameters = request.model_dump(exclude={"candles"})
+    try:
+        result = run_sma_backtest(candles=candles, **parameters)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    record = models.BacktestRun(
+        initial_cash=result["initial_cash"],
+        ending_equity=result["ending_equity"],
+        total_return_pct=result["total_return_pct"],
+        max_drawdown_pct=result["max_drawdown_pct"],
+        trade_count=result["trade_count"],
+        result_json=json.dumps(result, ensure_ascii=False),
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return {
+        "id": record.id,
+        "created_at": record.created_at,
+        "result": result,
+    }
+
+
+@app.get("/api/backtests")
+def list_backtests(db: Session = Depends(get_db)):
+    records = (
+        db.query(models.BacktestRun)
+        .order_by(models.BacktestRun.created_at.desc())
+        .limit(50)
+        .all()
+    )
+    return [
+        {
+            "id": record.id,
+            "created_at": record.created_at,
+            "result": json.loads(record.result_json),
+        }
+        for record in records
+    ]
