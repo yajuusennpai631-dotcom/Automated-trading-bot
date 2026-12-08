@@ -12,6 +12,7 @@ from app.services.ai_analyst import explain_market_metrics
 from app.services.backtest import Candle, run_sma_backtest
 from app.services.indicators import rsi, sma
 from app.services.market_data import fetch_kraken_ohlc, generate_demo_candles
+from app.services.market_storage import get_market_candles, save_market_candles
 from app.services.simulation import simulate_scenario
 
 
@@ -77,13 +78,48 @@ def market_ohlc(
     pair: str = Query(default="XBTUSD", min_length=3, max_length=20, pattern=r"^[A-Za-z0-9]+$"),
     interval: int = Query(default=60, ge=1),
     limit: int = Query(default=300, ge=1, le=720),
+    db: Session = Depends(get_db),
 ):
     try:
-        return fetch_kraken_ohlc(pair=pair, interval=interval, limit=limit)
+        result = fetch_kraken_ohlc(pair=pair, interval=interval, limit=limit)
+        result["saved_candle_count"] = save_market_candles(
+            db=db,
+            symbol=result["symbol"],
+            interval_minutes=interval,
+            candles=result["candles"],
+            source=result["source"],
+        )
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/market/candles")
+def stored_market_candles(
+    pair: str = Query(default="XBTUSD", min_length=3, max_length=20, pattern=r"^[A-Za-z0-9]+$"),
+    interval: int = Query(default=60, ge=1),
+    limit: int = Query(default=300, ge=1, le=10000),
+    db: Session = Depends(get_db),
+):
+    if interval not in {1, 5, 15, 30, 60, 240, 1440, 10080, 21600}:
+        raise HTTPException(status_code=422, detail="unsupported Kraken OHLC interval")
+
+    candles = get_market_candles(
+        db=db,
+        symbol=pair,
+        interval_minutes=interval,
+        limit=limit,
+    )
+    return {
+        "symbol": pair.upper(),
+        "source": "database",
+        "interval_minutes": interval,
+        "returned_candle_count": len(candles),
+        "candles": candles,
+        "real_orders_enabled": False,
+    }
 
 
 @app.post("/api/simulations", response_model=SavedSimulation)
