@@ -2,12 +2,14 @@
 
 Python-based crypto market analysis and paper-simulation foundation.
 
-> This repository currently runs in simulation mode only. It does not connect to an exchange, submit orders, or manage real funds.
+> This repository currently runs in simulation mode only. It does not connect to an exchange account, submit orders, or manage real funds. The public OHLC adapter retrieves market data only.
 
 ## Features
 
 - FastAPI application and health endpoint
 - Deterministic synthetic market candles for development
+- Public Kraken OHLC market-data retrieval
+- UTC candle normalization, duplicate removal, and missing-interval reporting
 - SMA and RSI indicator calculations
 - Historical-candle SMA crossover backtesting with next-candle execution
 - Fee, slippage, drawdown, win-rate, and equity-curve reporting
@@ -73,6 +75,7 @@ Never commit a real API key or production database URL.
 
 - `GET /health` — application health
 - `GET /api/market/demo` — synthetic demo candles
+- `GET /api/market/ohlc?pair=XBTUSD&interval=60&limit=300` — public Kraken OHLC data (read-only)
 - `POST /api/market/indicators` — calculate SMA and RSI for supplied candles
 - `POST /api/backtests` — run and save an educational historical backtest
 - `GET /api/backtests` — list recent backtests
@@ -80,7 +83,9 @@ Never commit a real API key or production database URL.
 - `GET /api/simulations` — list recent scenarios
 - `POST /api/analysis` — explain supplied market metrics with Groq
 
-The demo market data is generated locally and is not live exchange data. The backtest accepts caller-supplied historical candles and uses a simple long-only SMA crossover as an educational example. Signals are evaluated at candle close and simulated at the following candle open. Fees and slippage are configurable assumptions, not exact venue costs. Backtest results are historical simulations, not forecasts or evidence of future performance.
+The demo market data is generated locally and is not live exchange data. The Kraken adapter uses its public OHLC endpoint and does not require an API key. It returns completed candles in UTC, separates the current uncommitted candle, removes duplicate timestamps, and reports gaps. A gap may mean that no trades occurred during an interval; it is not automatically proof of missing provider data. Kraken's OHLC endpoint is limited to its most recent 720 intervals.
+
+The backtest accepts caller-supplied historical candles and uses a simple long-only SMA crossover as an educational example. Signals are evaluated at candle close and simulated at the following candle open. Fees and slippage are configurable assumptions, not exact venue costs. Backtest results are historical simulations, not forecasts or evidence of future performance.
 
 ## Tests
 
@@ -90,4 +95,4 @@ pytest
 
 ## Current scope
 
-No exchange adapters, API-key permissions, order placement, deposits, withdrawals, or real-money execution are included. Any future work should preserve a simulation-first boundary and require separate safety and compliance review before expanding scope.
+The public market-data adapter is read-only. No exchange account authentication, private account access, API-key permissions, order placement, deposits, withdrawals, or real-money execution are included. Any future work should preserve a simulation-first boundary and require separate safety and compliance review before expanding scope.
