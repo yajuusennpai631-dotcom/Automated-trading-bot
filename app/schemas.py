@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class SimulationRequest(BaseModel):
@@ -34,10 +34,6 @@ class MarketAnalysisRequest(BaseModel):
     last_price: float = Field(gt=0)
     change_pct: float = Field(ge=-100, le=1_000)
     volume: float = Field(ge=0)
-
-
-
-from pydantic import model_validator
 
 
 class CandleInput(BaseModel):
@@ -75,8 +71,19 @@ class BacktestRequest(BaseModel):
         return self
 
 
-
 class IndicatorsRequest(BaseModel):
     candles: list[CandleInput] = Field(min_length=2, max_length=10000)
     sma_period: int = Field(default=20, ge=2, le=500)
     rsi_period: int = Field(default=14, ge=2, le=500)
+
+
+class MarketDataRequest(BaseModel):
+    pair: str = Field(default="XBTUSD", min_length=3, max_length=20, pattern=r"^[A-Za-z0-9]+$")
+    interval: int = Field(default=60)
+    limit: int = Field(default=300, ge=1, le=720)
+
+    @model_validator(mode="after")
+    def validate_interval(self):
+        if self.interval not in {1, 5, 15, 30, 60, 240, 1440, 10080, 21600}:
+            raise ValueError("unsupported Kraken OHLC interval")
+        return self
