@@ -1,7 +1,7 @@
 import json
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
@@ -11,7 +11,7 @@ from app.schemas import BacktestRequest, IndicatorsRequest, MarketAnalysisReques
 from app.services.ai_analyst import explain_market_metrics
 from app.services.backtest import Candle, run_sma_backtest
 from app.services.indicators import rsi, sma
-from app.services.market_data import generate_demo_candles
+from app.services.market_data import fetch_kraken_ohlc, generate_demo_candles
 from app.services.simulation import simulate_scenario
 
 
@@ -72,6 +72,20 @@ def demo_market():
     return generate_demo_candles()
 
 
+@app.get("/api/market/ohlc")
+def market_ohlc(
+    pair: str = Query(default="XBTUSD", min_length=3, max_length=20, pattern=r"^[A-Za-z0-9]+$"),
+    interval: int = Query(default=60, ge=1),
+    limit: int = Query(default=300, ge=1, le=720),
+):
+    try:
+        return fetch_kraken_ohlc(pair=pair, interval=interval, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
 @app.post("/api/simulations", response_model=SavedSimulation)
 def create_simulation(
     request: SimulationRequest,
@@ -126,7 +140,6 @@ def analyze_market(request: MarketAnalysisRequest):
     return {"symbol": request.symbol, "explanation": explanation}
 
 
-
 @app.post("/api/backtests")
 def create_backtest(
     request: BacktestRequest,
@@ -175,10 +188,11 @@ def list_backtests(db: Session = Depends(get_db)):
     ]
 
 
-
 @app.post("/api/market/indicators")
 def calculate_market_indicators(request: IndicatorsRequest):
     closes = [candle.close for candle in request.candles]
+    sma_values = sma(closes, request.sma_period)
+    rsi_values = rsi(closes, request.rsi_period)
     return {
         "sma_period": request.sma_period,
         "rsi_period": request.rsi_period,
@@ -193,7 +207,6 @@ def calculate_market_indicators(request: IndicatorsRequest):
         ],
         "source": "user_supplied_candles",
         "real_orders_enabled": False,
-    } | {
         "sma_values": sma_values,
         "rsi_values": rsi_values,
     }
