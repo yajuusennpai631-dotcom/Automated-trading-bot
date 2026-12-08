@@ -75,6 +75,18 @@ class IndicatorsRequest(BaseModel):
     candles: list[CandleInput] = Field(min_length=2, max_length=10000)
     sma_period: int = Field(default=20, ge=2, le=500)
     rsi_period: int = Field(default=14, ge=2, le=500)
+    macd_fast_period: int = Field(default=12, ge=2, le=100)
+    macd_slow_period: int = Field(default=26, ge=3, le=200)
+    macd_signal_period: int = Field(default=9, ge=2, le=100)
+    bollinger_period: int = Field(default=20, ge=2, le=500)
+    bollinger_stddev: float = Field(default=2.0, gt=0, le=5)
+    atr_period: int = Field(default=14, ge=2, le=500)
+
+    @model_validator(mode="after")
+    def validate_indicator_periods(self):
+        if self.macd_fast_period >= self.macd_slow_period:
+            raise ValueError("macd_fast_period must be smaller than macd_slow_period")
+        return self
 
 
 class MarketDataRequest(BaseModel):
