@@ -10,7 +10,7 @@ from app.database import Base, engine, get_db
 from app.schemas import BacktestRequest, IndicatorsRequest, MarketAnalysisRequest, SavedSimulation, SimulationRequest
 from app.services.ai_analyst import explain_market_metrics
 from app.services.backtest import Candle, run_sma_backtest
-from app.services.indicators import rsi, sma
+from app.services.indicators import atr, bollinger_bands, macd, rsi, sma
 from app.services.market_data import fetch_kraken_ohlc, generate_demo_candles
 from app.services.market_storage import get_market_candles, save_market_candles
 from app.services.simulation import simulate_scenario
@@ -226,23 +226,51 @@ def list_backtests(db: Session = Depends(get_db)):
 
 @app.post("/api/market/indicators")
 def calculate_market_indicators(request: IndicatorsRequest):
-    closes = [candle.close for candle in request.candles]
+    candles = request.candles
+    closes = [candle.close for candle in candles]
     sma_values = sma(closes, request.sma_period)
     rsi_values = rsi(closes, request.rsi_period)
+    macd_values = macd(
+        closes,
+        request.macd_fast_period,
+        request.macd_slow_period,
+        request.macd_signal_period,
+    )
+    bands = bollinger_bands(closes, request.bollinger_period, request.bollinger_stddev)
+    atr_values = atr(
+        [candle.high for candle in candles],
+        [candle.low for candle in candles],
+        closes,
+        request.atr_period,
+    )
+
     return {
-        "sma_period": request.sma_period,
-        "rsi_period": request.rsi_period,
+        "symbol_data_source": "user_supplied_candles",
+        "real_orders_enabled": False,
+        "parameters": {
+            "sma_period": request.sma_period,
+            "rsi_period": request.rsi_period,
+            "macd_fast_period": request.macd_fast_period,
+            "macd_slow_period": request.macd_slow_period,
+            "macd_signal_period": request.macd_signal_period,
+            "bollinger_period": request.bollinger_period,
+            "bollinger_stddev": request.bollinger_stddev,
+            "atr_period": request.atr_period,
+        },
         "indicators": [
             {
                 "timestamp": candle.timestamp,
                 "close": candle.close,
                 "sma": sma_values[index],
                 "rsi": rsi_values[index],
+                "macd": macd_values["macd"][index],
+                "macd_signal": macd_values["signal"][index],
+                "macd_histogram": macd_values["histogram"][index],
+                "bollinger_upper": bands["upper"][index],
+                "bollinger_middle": bands["middle"][index],
+                "bollinger_lower": bands["lower"][index],
+                "atr": atr_values[index],
             }
-            for index, candle in enumerate(request.candles)
+            for index, candle in enumerate(candles)
         ],
-        "source": "user_supplied_candles",
-        "real_orders_enabled": False,
-        "sma_values": sma_values,
-        "rsi_values": rsi_values,
     }
