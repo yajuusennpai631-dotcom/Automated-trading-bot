@@ -11,7 +11,7 @@ Python-based crypto market analysis and paper-simulation foundation.
 - Public Kraken OHLC market-data retrieval
 - UTC candle normalization, duplicate removal, and missing-interval reporting
 - Persistent market-candle storage with duplicate protection
-- SMA and RSI indicator calculations
+- SMA, EMA, RSI, MACD, Bollinger Bands, and ATR calculations
 - Historical-candle SMA crossover backtesting with next-candle execution
 - Fee, slippage, drawdown, win-rate, and equity-curve reporting
 - Persistent backtest result history
@@ -78,7 +78,7 @@ Never commit a real API key or production database URL.
 - `GET /api/market/demo` — synthetic demo candles
 - `GET /api/market/ohlc?pair=XBTUSD&interval=60&limit=300` — fetch public Kraken OHLC data and save completed candles
 - `GET /api/market/candles?pair=XBTUSD&interval=60&limit=300` — read saved candles from the database
-- `POST /api/market/indicators` — calculate SMA and RSI for supplied candles
+- `POST /api/market/indicators` — calculate SMA, RSI, MACD, Bollinger Bands, and ATR
 - `POST /api/backtests` — run and save an educational historical backtest
 - `GET /api/backtests` — list recent backtests
 - `POST /api/simulations` — run and save a fee-aware scenario
@@ -88,6 +88,8 @@ Never commit a real API key or production database URL.
 The demo market data is generated locally and is not live exchange data. The Kraken adapter uses its public OHLC endpoint and does not require an API key. It returns completed candles in UTC, separates the current uncommitted candle, removes duplicate timestamps, and reports gaps. A gap may mean that no trades occurred during an interval; it is not automatically proof of missing provider data. Kraken's OHLC endpoint is limited to its most recent 720 intervals.
 
 Completed Kraken candles are stored by symbol, interval, and timestamp. A database uniqueness constraint prevents duplicate records. The cache endpoint reads the latest saved candles in chronological order. Existing records are retained rather than silently overwritten.
+
+The indicator endpoint returns null values until each indicator has enough historical candles to initialize. EMA is initialized with an SMA seed, MACD uses the configured fast/slow EMAs and signal EMA, Bollinger Bands use population standard deviation, and ATR uses Wilder smoothing. Indicator values are descriptive calculations, not trading instructions.
 
 The backtest accepts caller-supplied historical candles and uses a simple long-only SMA crossover as an educational example. Signals are evaluated at candle close and simulated at the following candle open. Fees and slippage are configurable assumptions, not exact venue costs. Backtest results are historical simulations, not forecasts or evidence of future performance.
 
