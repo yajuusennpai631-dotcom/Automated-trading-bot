@@ -33,36 +33,174 @@ app = FastAPI(
 
 @app.get("/", response_class=HTMLResponse)
 def dashboard():
-    return """
-    <!doctype html>
-    <html lang="ja">
-    <head>
-      <meta charset="utf-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Automated Trading Bot</title>
-      <style>
-        body{font-family:system-ui,sans-serif;max-width:900px;margin:48px auto;padding:0 20px;background:#101418;color:#eef2f5}
-        main{background:#1b2229;border:1px solid #303a44;border-radius:14px;padding:24px}
-        a{color:#8bd5ca}
-        .tag{color:#8bd5ca;font-weight:700}
-      </style>
-    </head>
-    <body>
-      <main>
-        <p class="tag">SIMULATION MODE</p>
-        <h1>Automated Trading Bot</h1>
-        <p>暗号資産の市場分析・仮想シミュレーション開発環境です。</p>
-        <p>実際の取引所への接続や注文執行は行いません。</p>
-        <ul>
-          <li><a href="/docs">API documentation</a></li>
-          <li><a href="/health">Health check</a></li>
-          <li><a href="/api/market/demo">Demo market data</a></li>
-        </ul>
-      </main>
-    </body>
-    </html>
-    """
-
+    return """<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171d23">
+<title>Automated Trading Bot</title>
+<style>
+:root{color-scheme:dark;--bg:#151a20;--panel:#1d252d;--panel2:#222c35;--line:#34414c;--text:#e7edf1;--muted:#9baab5;--accent:#8bd5ca;--good:#8bd5a8;--bad:#e69b9b;--radius:13px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select{font:inherit}button{cursor:pointer;border:1px solid var(--line);border-radius:9px;background:#29343e;color:var(--text);padding:9px 13px}button:hover{border-color:var(--accent)}button.primary{background:#29423f;border-color:#456d66;color:#c7f2e9}button:disabled{opacity:.45;cursor:not-allowed}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}.side{background:#192027;border-right:1px solid var(--line);padding:24px 16px;position:sticky;top:0;height:100vh}.brand{font-size:15px;font-weight:750;letter-spacing:.02em;margin:0 8px 5px}.subbrand{color:var(--muted);font-size:11px;margin:0 8px 28px}.nav{display:grid;gap:6px}.nav a{color:var(--muted);text-decoration:none;padding:10px 12px;border-radius:8px}.nav a.active,.nav a:hover{background:#29343e;color:var(--text)}.mode{margin:28px 5px 0;padding:12px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-size:12px}
+main{width:100%;max-width:1440px;padding:28px clamp(16px,3vw,42px);margin:auto}.top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:24px}.eyebrow{color:var(--accent);font-size:11px;font-weight:700;letter-spacing:.12em}.top h1{font-size:25px;margin:3px 0}.muted{color:var(--muted)}.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;min-width:0}.metric-label{color:var(--muted);font-size:12px}.metric{font-size:25px;font-weight:700;margin-top:5px;overflow-wrap:anywhere}.section{margin:26px 0 12px;display:flex;align-items:end;justify-content:space-between;gap:12px}.section h2{font-size:17px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.field{background:#141a20;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-width:130px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line)}th{font-size:11px;color:var(--muted);font-weight:600}td{font-size:13px}tbody tr:hover{background:#242e37}.link{color:var(--accent);background:none;border:0;padding:0;text-align:left}.tag{display:inline-block;border:1px solid #456d66;color:var(--accent);border-radius:20px;padding:2px 8px;font-size:11px}.empty,.error{padding:22px;text-align:center;color:var(--muted)}.error{color:var(--bad)}.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.detail-box{background:var(--panel2);padding:12px;border-radius:9px;min-width:0}.detail-box small{display:block;color:var(--muted);margin-bottom:3px}.explanation{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);padding:15px;border-radius:9px;margin-top:12px}.compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.notice{font-size:12px;color:var(--muted);margin-top:10px}.hidden{display:none!important}.status{font-size:12px;color:var(--muted)}.positive{color:var(--good)}.negative{color:var(--bad)}
+@media(max-width:760px){.app{display:block}.side{position:static;height:auto;padding:14px 16px;border-right:0;border-bottom:1px solid var(--line)}.brand{display:inline-block;margin:0 12px 0 0}.subbrand{display:inline-block;margin:0}.nav{display:flex;overflow:auto;margin-top:12px}.nav a{white-space:nowrap;padding:7px 10px}.mode{display:none}main{padding:20px 14px}.grid{grid-template-columns:1fr 1fr}.grid .card:last-child{grid-column:1/-1}.top{align-items:flex-start;flex-direction:column}.detail-grid,.compare-grid{grid-template-columns:1fr}.section{align-items:flex-start;flex-direction:column}}
+@media(max-width:420px){.grid{grid-template-columns:1fr}.grid .card:last-child{grid-column:auto}.metric{font-size:22px}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+  <div class="brand">Automated Trading Bot</div><div class="subbrand">MARKET ANALYSIS CONSOLE</div>
+  <nav class="nav"><a class="active" href="#overview">概要</a><a href="#history">分析履歴</a><a href="#compare">比較</a></nav>
+  <div class="mode">● SIMULATION MODE<br><span class="muted">公開データ・学習用分析のみ</span></div>
+</aside>
+<main>
+<header class="top">
+  <div><div class="eyebrow">MARKET WORKSPACE</div><h1>分析ダッシュボード</h1><div class="status" id="health">システム状態を確認中…</div></div>
+  <div class="actions"><button id="refresh" class="primary">↻ 更新</button><a href="/docs" style="color:var(--accent)">API Docs ↗</a></div>
+</header>
+<section id="overview">
+  <div class="grid">
+    <div class="card"><div class="metric-label">保存済み分析</div><div class="metric" id="total">—</div></div>
+    <div class="card"><div class="metric-label">表示中の銘柄</div><div class="metric" id="symbol-count">—</div></div>
+    <div class="card"><div class="metric-label">最新の分析</div><div class="metric" id="latest">—</div></div>
+  </div>
+</section>
+<section id="history">
+  <div class="section"><div><div class="eyebrow">RECORDS</div><h2>分析履歴</h2></div>
+    <div class="toolbar"><input class="field" id="filter" maxlength="20" placeholder="銘柄で絞り込み (例 XBTUSD)"><button id="apply-filter">適用</button><button id="clear-filter">解除</button></div>
+  </div>
+  <div class="card table-wrap"><table><thead><tr><th>ID</th><th>日時</th><th>銘柄</th><th>分析時価格</th><th>変動率</th><th>モデル</th><th>詳細</th></tr></thead><tbody id="history-body"><tr><td colspan="7" class="empty">読み込み中…</td></tr></tbody></table><div class="notice">最大200件を取得します。詳細から価格スナップショット照合を実行できます。</div></div>
+</section>
+<section id="detail-section" class="hidden">
+  <div class="section"><div><div class="eyebrow">ANALYSIS DETAIL</div><h2>分析詳細 <span id="detail-id" class="muted"></span></h2></div><button id="close-detail">閉じる</button></div>
+  <div class="card"><div class="detail-grid" id="detail-metrics"></div><h3>AIによる説明</h3><div id="explanation" class="explanation"></div>
+  <div class="section"><h2>公開市場データとの価格照合</h2><div class="toolbar"><select id="market-interval" class="field"><option value="1">1分足</option><option value="5">5分足</option><option value="15">15分足</option><option value="30">30分足</option><option value="60" selected>1時間足</option><option value="240">4時間足</option><option value="1440">日足</option></select><button id="market-check">保存済みデータと照合</button></div></div>
+  <div id="market-result" class="notice">照合結果はここに表示されます。</div>
+  </div>
+</section>
+<section id="compare">
+  <div class="section"><div><div class="eyebrow">COMPARISON</div><h2>分析結果を比較</h2></div></div>
+  <div class="card">
+    <div class="toolbar"><label>銘柄 <select id="compare-symbol" class="field"><option value="">履歴から選択</option></select></label><label>1件目 <select id="first-id" class="field"><option value="">選択</option></select></label><label>2件目 <select id="second-id" class="field"><option value="">選択</option></select></label><button id="compare-button" class="primary">比較する</button></div>
+    <div class="notice">同一銘柄の保存済み分析2件を比較します。比較対象が2件未満の銘柄は選択できません。</div>
+    <div id="compare-result" class="hidden"></div>
+  </div>
+</section>
+<footer class="notice" style="margin:28px 0">この画面は市場データの閲覧・AI分析履歴・仮想検証用です。取引所口座への接続、注文、入出金、実資金の運用は行いません。</footer>
+</main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+let records = [];
+let selectedRecord = null;
+const fmt = (value, digits=2) => value === null || value === undefined ? "—" : Number(value).toLocaleString("ja-JP",{maximumFractionDigits:digits});
+const dateFmt = value => value ? new Date(value).toLocaleString("ja-JP") : "—";
+const node = (tag, text, cls) => { const el=document.createElement(tag); if(text!==undefined) el.textContent=text; if(cls) el.className=cls; return el; };
+async function api(path) {
+  const response = await fetch(path,{headers:{Accept:"application/json"}});
+  const data = await response.json().catch(()=>({detail:"応答を読み取れません"}));
+  if(!response.ok) throw new Error(data.detail || "API request failed ("+response.status+")");
+  return data;
+}
+function showError(target,message){$(target).replaceChildren(node("div",message,"error"));}
+async function loadHealth(){
+  try{const h=await api("/health");$("health").textContent="● "+h.status+" / "+h.mode;$("health").style.color="var(--good)";}
+  catch(e){$("health").textContent="● API接続エラー: "+e.message;$("health").style.color="var(--bad)";}
+}
+async function loadHistory(){
+  const symbol=$("filter").value.trim().toUpperCase();
+  const path="/api/analysis/history?limit=200"+(symbol?"&symbol="+encodeURIComponent(symbol):"");
+  $("history-body").replaceChildren(Object.assign(node("tr"),{ }));
+  try{
+    const data=await api(path); records=data.items||[];
+    $("total").textContent=fmt(data.count,0);
+    $("symbol-count").textContent=fmt(new Set(records.map(r=>r.symbol)).size,0);
+    $("latest").textContent=records.length?dateFmt(records[0].created_at):"データなし";
+    renderHistory(); populateCompare();
+  }catch(e){showError("history-body",e.message);}
+}
+function renderHistory(){
+  const body=$("history-body");body.replaceChildren();
+  if(!records.length){const tr=node("tr");const td=node("td","保存済みの分析はありません。","empty");td.colSpan=7;tr.append(td);body.append(tr);return;}
+  for(const r of records){
+    const tr=node("tr");
+    [r.id,dateFmt(r.created_at),r.symbol,fmt(r.last_price,8),fmt(r.change_pct)+"%",r.model||"—"].forEach(v=>tr.append(node("td",String(v))));
+    const td=node("td");const b=node("button","詳細","link");b.addEventListener("click",()=>openDetail(r.id));td.append(b);tr.append(td);body.append(tr);
+  }
+}
+async function openDetail(id){
+  try{
+    const r=await api("/api/analysis/history/"+encodeURIComponent(id));selectedRecord=r;
+    $("detail-id").textContent="#"+r.id;$("detail-section").classList.remove("hidden");
+    const metrics=[["日時",dateFmt(r.created_at)],["銘柄",r.symbol],["分析時価格",fmt(r.last_price,8)],["変動率",fmt(r.change_pct)+"%"],["出来高",fmt(r.volume,4)],["AIモデル",r.model||"—"]];
+    const box=$("detail-metrics");box.replaceChildren();
+    for(const [k,v] of metrics){const d=node("div",undefined,"detail-box");d.append(node("small",k),node("strong",v));box.append(d);}
+    $("explanation").textContent=r.explanation||"説明は保存されていません。";
+    const indicators=node("div",undefined,"detail-box");indicators.append(node("small","保存された指標"));
+    for(const [k,v] of Object.entries(r.indicators||{})){indicators.append(node("div",k+": "+fmt(v,6)));}
+    box.append(indicators);$("market-result").textContent="照合結果はここに表示されます。";
+    $("detail-section").scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(e){alert("詳細を取得できません: "+e.message);}
+}
+function populateCompare(){
+  const symbols=[...new Set(records.map(r=>r.symbol))].filter(s=>records.filter(r=>r.symbol===s).length>=2);
+  const select=$("compare-symbol");const previous=select.value;select.replaceChildren(new Option("銘柄を選択",""));
+  symbols.forEach(s=>select.add(new Option(s,s)));
+  if(symbols.includes(previous))select.value=previous;
+  updateCompareOptions();
+}
+function updateCompareOptions(){
+  const symbol=$("compare-symbol").value;const matching=records.filter(r=>r.symbol===symbol);
+  for(const id of ["first-id","second-id"]){const el=$(id),old=el.value;el.replaceChildren(new Option("分析を選択",""));matching.forEach(r=>el.add(new Option("#"+r.id+" · "+dateFmt(r.created_at),String(r.id))));if(matching.some(r=>String(r.id)===old))el.value=old;}
+}
+function renderCompare(data){
+  const root=$("compare-result");root.classList.remove("hidden");root.replaceChildren();
+  const summary=node("div",undefined,"compare-grid");
+  for(const [label,r] of [["1件目",data.first],["2件目",data.second]]){
+    const card=node("div",undefined,"detail-box");card.append(node("small",label+" · "+dateFmt(r.created_at)),node("strong",r.symbol+" / "+fmt(r.last_price,8)));card.append(node("div","変動率 "+fmt(r.change_pct)+"%"),node("div","出来高 "+fmt(r.volume,4)));summary.append(card);
+  }
+  root.append(summary,node("h3","差分（2件目 − 1件目）"));
+  const changes=data.changes;const rows=[["価格差",fmt(changes.last_price.difference,8)],["価格差（1件目比）",fmt(changes.last_price.change_pct)+"%"],["変動率の差",fmt(changes.change_pct)+"ポイント"],["出来高の差",fmt(changes.volume,4)]];
+  const table=node("div",undefined,"detail-grid");rows.forEach(([k,v])=>{const d=node("div",undefined,"detail-box");d.append(node("small",k),node("strong",v));table.append(d);});root.append(table);
+  const ind=node("div",undefined,"detail-box");ind.append(node("h3","指標の差分"));
+  for(const [k,v] of Object.entries(changes.indicators||{})){ind.append(node("div",k+": "+(v.difference===null?"比較不可":fmt(v.difference,6))));}
+  root.append(ind);
+}
+async function runCompare(){
+  const a=$("first-id").value,b=$("second-id").value;
+  if(!a||!b||a===b){showError("compare-result","異なる分析履歴を2件選択してください。");$("compare-result").classList.remove("hidden");return;}
+  try{const data=await api("/api/analysis/compare?first_id="+encodeURIComponent(a)+"&second_id="+encodeURIComponent(b));renderCompare(data);}
+  catch(e){showError("compare-result",e.message);$("compare-result").classList.remove("hidden");}
+}
+async function runMarketCheck(){
+  if(!selectedRecord)return;
+  const button=$("market-check");button.disabled=true;$("market-result").textContent="照合中…";
+  try{
+    const data=await api("/api/analysis/history/"+selectedRecord.id+"/market-check?interval="+encodeURIComponent($("market-interval").value));
+    $("market-result").replaceChildren();
+    const rows=[["分析時価格",fmt(data.analysis_price,8)],["保存済み公開市場価格",fmt(data.latest_stored_market_price,8)],["価格差",fmt(data.price_difference,8)],["分析時価格比",fmt(data.difference_pct_from_analysis)+"%"],["市場データ日時",dateFmt(data.market_candle_timestamp)]];
+    rows.forEach(([k,v])=>{const p=node("p");p.append(node("strong",k+"："),document.createTextNode(v));$("market-result").append(p);});
+    $("market-result").append(node("p",data.note,"notice"));
+  }catch(e){$("market-result").textContent="照合できません: "+e.message+"。先に /api/market/ohlc で公開OHLCデータを取得・保存してください。";}
+  finally{button.disabled=false;}
+}
+$("refresh").addEventListener("click",()=>{loadHealth();loadHistory();});
+$("apply-filter").addEventListener("click",loadHistory);
+$("clear-filter").addEventListener("click",()=>{$("filter").value="";loadHistory();});
+$("filter").addEventListener("keydown",e=>{if(e.key==="Enter")loadHistory();});
+$("compare-symbol").addEventListener("change",updateCompareOptions);
+$("compare-button").addEventListener("click",runCompare);
+$("market-check").addEventListener("click",runMarketCheck);
+$("close-detail").addEventListener("click",()=>$("detail-section").classList.add("hidden"));
+loadHealth();loadHistory();
+</script>
+</body>
+</html>"""
 
 @app.get("/health")
 def health():
