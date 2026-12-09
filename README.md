@@ -84,12 +84,16 @@ Never commit a real API key or production database URL.
 - `POST /api/simulations` — run and save a fee-aware scenario
 - `GET /api/simulations` — list recent scenarios
 - `POST /api/analysis` — explain supplied market metrics and optional technical indicators with Groq
+- `GET /api/analysis/history` — list saved analyses, optionally filtered by symbol
+- `GET /api/analysis/history/{id}` — retrieve one saved analysis
+- `GET /api/analysis/compare?first_id=1&second_id=2` — compare two saved analyses for the same symbol
+- `GET /api/analysis/history/{id}/market-check?interval=60` — compare a saved analysis price with the latest stored public OHLC close
 
 The demo market data is generated locally and is not live exchange data. The Kraken adapter uses its public OHLC endpoint and does not require an API key. It returns completed candles in UTC, separates the current uncommitted candle, removes duplicate timestamps, and reports gaps. A gap may mean that no trades occurred during an interval; it is not automatically proof of missing provider data. Kraken's OHLC endpoint is limited to its most recent 720 intervals.
 
 Completed Kraken candles are stored by symbol, interval, and timestamp. A database uniqueness constraint prevents duplicate records. The cache endpoint reads the latest saved candles in chronological order. Existing records are retained rather than silently overwritten.
 
-The indicator endpoint returns null values until each indicator has enough historical candles to initialize. The Groq analysis endpoint accepts optional SMA, RSI, MACD, Bollinger Band, and ATR values under the indicators field; omitted or null values are not sent to the model. EMA is initialized with an SMA seed, MACD uses the configured fast/slow EMAs and signal EMA, Bollinger Bands use population standard deviation, and ATR uses Wilder smoothing. Indicator values are descriptive calculations, not trading instructions.
+The indicator endpoint returns null values until each indicator has enough historical candles to initialize. The Groq analysis endpoint accepts optional SMA, RSI, MACD, Bollinger Band, and ATR values under the indicators field; omitted or null values are not sent to the model. Successful analyses are persisted with their input market snapshot, indicator values, model identifier, and generated explanation. History can be filtered by symbol and compared by record ID. The market-check endpoint compares the saved price with the latest public candle already stored for that symbol; it compares prices only and does not independently validate the AI explanation. EMA is initialized with an SMA seed, MACD uses the configured fast/slow EMAs and signal EMA, Bollinger Bands use population standard deviation, and ATR uses Wilder smoothing. Indicator values are descriptive calculations, not trading instructions.
 
 The backtest accepts caller-supplied historical candles and uses a simple long-only SMA crossover as an educational example. Signals are evaluated at candle close and simulated at the following candle open. Fees and slippage are configurable assumptions, not exact venue costs. Backtest results are historical simulations, not forecasts or evidence of future performance.
 
