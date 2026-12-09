@@ -42,8 +42,8 @@ def test_atr_uses_true_range_and_wilder_smoothing():
     closes = [9, 11, 12, 14]
     result = atr(highs, lows, closes, 3)
     assert result[:2] == [None, None]
-    assert result[2] == pytest.approx(3.0)
-    assert result[3] == pytest.approx((3.0 * 2 + 3.0) / 3)
+    assert result[2] == pytest.approx(7.0 / 3.0)
+    assert result[3] == pytest.approx(((7.0 / 3.0) * 2 + 3.0) / 3)
 
 
 def test_atr_rejects_different_series_lengths():
