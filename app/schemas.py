@@ -29,11 +29,24 @@ class SavedSimulation(SimulationResult):
     model_config = ConfigDict(from_attributes=True)
 
 
+class TechnicalIndicatorsInput(BaseModel):
+    sma: float | None = Field(default=None, gt=0)
+    rsi: float | None = Field(default=None, ge=0, le=100)
+    macd: float | None = None
+    macd_signal: float | None = None
+    macd_histogram: float | None = None
+    bollinger_upper: float | None = Field(default=None, gt=0)
+    bollinger_middle: float | None = Field(default=None, gt=0)
+    bollinger_lower: float | None = Field(default=None, gt=0)
+    atr: float | None = Field(default=None, ge=0)
+
+
 class MarketAnalysisRequest(BaseModel):
     symbol: str = Field(min_length=2, max_length=20)
     last_price: float = Field(gt=0)
     change_pct: float = Field(ge=-100, le=1_000)
     volume: float = Field(ge=0)
+    indicators: TechnicalIndicatorsInput | None = None
 
 
 class CandleInput(BaseModel):
