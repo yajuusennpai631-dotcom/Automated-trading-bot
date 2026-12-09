@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.database import Base, engine, get_db
+from app.config import settings
 from app.schemas import BacktestRequest, IndicatorsRequest, MarketAnalysisRequest, SavedSimulation, SimulationRequest
 from app.services.ai_analyst import explain_market_metrics
 from app.services.backtest import Candle, run_sma_backtest
@@ -165,14 +166,10 @@ def list_simulations(db: Session = Depends(get_db)):
 
 
 @app.post("/api/analysis")
-def analyze_market(request: MarketAnalysisRequest):
+def analyze_market(request: MarketAnalysisRequest, db: Session = Depends(get_db)):
     payload = request.model_dump()
-    if payload["indicators"] is not None:
-        payload["indicators"] = {
-            key: value
-            for key, value in payload["indicators"].items()
-            if value is not None
-        }
+    indicators = {key: value for key, value in (payload["indicators"] or {}).items() if value is not None}
+    payload["indicators"] = indicators
     try:
         explanation = explain_market_metrics(**payload)
     except RuntimeError as exc:
@@ -180,13 +177,96 @@ def analyze_market(request: MarketAnalysisRequest):
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Groq API request failed") from exc
 
-    return {
-        "symbol": request.symbol,
-        "analysis_scope": "educational_market_explanation",
-        "real_orders_enabled": False,
-        "explanation": explanation,
-    }
+    record = models.AnalysisRecord(
+        symbol=request.symbol.upper(), last_price=request.last_price,
+        change_pct=request.change_pct, volume=request.volume,
+        indicators_json=json.dumps(indicators, ensure_ascii=False, allow_nan=False),
+        explanation=explanation, model_name=settings.groq_model,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return {"id": record.id, "created_at": record.created_at, "symbol": record.symbol,
+            "analysis_scope": "educational_market_explanation", "real_orders_enabled": False,
+            "explanation": explanation}
 
+
+def _analysis_record_response(record: models.AnalysisRecord):
+    return {"id": record.id, "created_at": record.created_at, "symbol": record.symbol,
+            "last_price": record.last_price, "change_pct": record.change_pct,
+            "volume": record.volume, "indicators": json.loads(record.indicators_json),
+            "model": record.model_name, "explanation": record.explanation}
+
+
+@app.get("/api/analysis/history")
+def list_analysis_history(symbol: str | None = Query(default=None, min_length=2, max_length=20),
+                          limit: int = Query(default=50, ge=1, le=200),
+                          db: Session = Depends(get_db)):
+    query = db.query(models.AnalysisRecord)
+    if symbol:
+        query = query.filter(models.AnalysisRecord.symbol == symbol.upper())
+    records = query.order_by(models.AnalysisRecord.created_at.desc(),
+                             models.AnalysisRecord.id.desc()).limit(limit).all()
+    return {"count": len(records), "items": [_analysis_record_response(item) for item in records],
+            "real_orders_enabled": False}
+
+
+@app.get("/api/analysis/history/{analysis_id}")
+def get_analysis_history(analysis_id: int, db: Session = Depends(get_db)):
+    record = db.query(models.AnalysisRecord).filter(models.AnalysisRecord.id == analysis_id).first()
+    if record is None:
+        raise HTTPException(status_code=404, detail="analysis record not found")
+    return _analysis_record_response(record)
+
+
+@app.get("/api/analysis/compare")
+def compare_analysis_history(first_id: int = Query(ge=1), second_id: int = Query(ge=1),
+                            db: Session = Depends(get_db)):
+    records = db.query(models.AnalysisRecord).filter(models.AnalysisRecord.id.in_([first_id, second_id])).all()
+    by_id = {item.id: item for item in records}
+    if first_id not in by_id or second_id not in by_id:
+        raise HTTPException(status_code=404, detail="one or both analysis records were not found")
+    first, second = by_id[first_id], by_id[second_id]
+    if first.symbol != second.symbol:
+        raise HTTPException(status_code=422, detail="analysis records must use the same symbol")
+    old_values, new_values = json.loads(first.indicators_json), json.loads(second.indicators_json)
+    indicator_changes = {}
+    for key in sorted(set(old_values) | set(new_values)):
+        old, new = old_values.get(key), new_values.get(key)
+        indicator_changes[key] = {"first": old, "second": new,
+                                  "difference": new - old if old is not None and new is not None else None}
+    difference = second.last_price - first.last_price
+    return {"symbol": first.symbol, "first": _analysis_record_response(first),
+            "second": _analysis_record_response(second),
+            "changes": {"last_price": {"difference": difference,
+                        "change_pct": difference / first.last_price * 100},
+                        "change_pct": second.change_pct - first.change_pct,
+                        "volume": second.volume - first.volume,
+                        "indicators": indicator_changes},
+            "real_orders_enabled": False}
+
+
+@app.get("/api/analysis/history/{analysis_id}/market-check")
+def check_analysis_against_market(analysis_id: int, interval: int = Query(default=60, ge=1),
+                                  db: Session = Depends(get_db)):
+    if interval not in {1, 5, 15, 30, 60, 240, 1440, 10080, 21600}:
+        raise HTTPException(status_code=422, detail="unsupported Kraken OHLC interval")
+    record = db.query(models.AnalysisRecord).filter(models.AnalysisRecord.id == analysis_id).first()
+    if record is None:
+        raise HTTPException(status_code=404, detail="analysis record not found")
+    candles = get_market_candles(db=db, symbol=record.symbol, interval_minutes=interval, limit=1)
+    if not candles:
+        raise HTTPException(status_code=404, detail="no stored public market candle is available for this symbol and interval")
+    latest = candles[-1]
+    difference = latest["close"] - record.last_price
+    return {"analysis_id": record.id, "symbol": record.symbol,
+            "analysis_price": record.last_price, "latest_stored_market_price": latest["close"],
+            "price_difference": difference,
+            "difference_pct_from_analysis": difference / record.last_price * 100,
+            "analysis_created_at": record.created_at,
+            "market_candle_timestamp": latest["timestamp"],
+            "note": "Price snapshot comparison only; this does not validate the AI explanation.",
+            "real_orders_enabled": False}
 
 @app.post("/api/backtests")
 def create_backtest(
