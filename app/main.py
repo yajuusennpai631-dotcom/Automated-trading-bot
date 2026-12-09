@@ -166,14 +166,26 @@ def list_simulations(db: Session = Depends(get_db)):
 
 @app.post("/api/analysis")
 def analyze_market(request: MarketAnalysisRequest):
+    payload = request.model_dump()
+    if payload["indicators"] is not None:
+        payload["indicators"] = {
+            key: value
+            for key, value in payload["indicators"].items()
+            if value is not None
+        }
     try:
-        explanation = explain_market_metrics(**request.model_dump())
+        explanation = explain_market_metrics(**payload)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Groq API request failed") from exc
 
-    return {"symbol": request.symbol, "explanation": explanation}
+    return {
+        "symbol": request.symbol,
+        "analysis_scope": "educational_market_explanation",
+        "real_orders_enabled": False,
+        "explanation": explanation,
+    }
 
 
 @app.post("/api/backtests")
