@@ -1,9 +1,28 @@
-.venv/
+# 実行時の状態・出力（リポジトリに入れない）
+output/
+*.log
+paper_state.json
+*_state.json
+
+# キャッシュ
 __pycache__/
-*.py[cod]
+*.pyc
 .pytest_cache/
-.coverage
+
+# 配布物
+*.zip
+
+# 秘密情報（このアプリはAPIキーを使いませんが、念のため除外）
 .env
-*.db
-*.sqlite3
+.env.*
+*.pem
+*.key
+id_rsa*
+credentials*
+*secret*
+
+# OS・エディタ
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/

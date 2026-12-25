@@ -1,108 +1,160 @@
-# Automated Trading Bot
+# 自動売買BOT v2（仮想売買専用）
 
-Python-based crypto market analysis and paper-simulation foundation.
+暗号資産の自動売買の仕組みを学ぶための、**仮想売買（ペーパートレード）専用**のBOTです。
+7種類の戦略、15取引所の公開価格アダプタ、8層の安全装置、バックテスト、
+Webダッシュボード（スマホ対応・PWA）を、Python標準ライブラリだけで実装しています。
 
-> This repository currently runs in simulation mode only. It does not connect to an exchange account, submit orders, or manage real funds. The public OHLC adapter retrieves market data only.
+> **大事な注意**
+> - このBOTは**実弾注文を一切出しません**。取引所への注文API、APIキーの入力・保存、秘密鍵の取り扱いは実装していません。
+> - 価格取得はAPIキー不要の**公開API**だけを使います。取れない場合は合成サンプル価格（架空データ）に自動で切り替わり、画面に明示されます。
+> - バックテストや仮想売買の結果は、**利益を保証するものではありません**。合成データの結果は実際の成績とは関係ありません。
+> - 投資判断は自己責任です。実弾取引を始める場合は、各取引所の利用規約・年齢条件・手数料・税金などを必ず自分で確認してください。
 
-## Features
+## 起動方法
 
-- FastAPI application and health endpoint
-- Deterministic synthetic market candles for development
-- Public Kraken OHLC market-data retrieval
-- UTC candle normalization, duplicate removal, and missing-interval reporting
-- Persistent market-candle storage with duplicate protection
-- SMA, EMA, RSI, MACD, Bollinger Bands, and ATR calculations
-- Historical-candle SMA crossover backtesting with next-candle execution
-- Fee, slippage, drawdown, win-rate, and equity-curve reporting
-- Persistent backtest result history
-- Fee-aware portfolio scenario simulation
-- Optional Groq-powered market commentary
-- SQLAlchemy persistence for simulation results
-- SQLite for local development; PostgreSQL through `DATABASE_URL`
-- Railway-compatible Docker deployment
+必要なもの: Python 3.10以上（追加インストールは不要です）。
 
-## Requirements
+### Windows
 
-- Python 3.11+
-- Optional: Groq API key for AI commentary
-- Optional: PostgreSQL database
+`start.bat` をダブルクリックすると、ブラウザでダッシュボードが開きます。
 
-## Local setup
+### コマンドライン
 
 ```bash
-python -m venv .venv
+python bot.py serve            # ダッシュボード起動（http://127.0.0.1:8765/）
+python bot.py backtest         # 全戦略のバックテスト（合成データ、CSV出力）
+python bot.py backtest --strategy grid
+python bot.py tick --offline   # 仮想売買チェックを1回（合成価格）
+python bot.py tick             # 仮想売買チェックを1回（公開APIの現在価格）
+python bot.py strategies       # 戦略一覧
+python3 -m unittest discover -s tests -v   # 自動テスト
 ```
 
-Windows:
+スマホで使う場合は、ダッシュボードをスマホのブラウザで開き、
+「ホーム画面に追加」するとアプリのように使えます（PWA）。
+ネイティブアプリ（React Native等）のビルドは行っていません。
 
-```powershell
-.venv\Scripts\Activate.ps1
+## 戦略（7種）
+
+| 戦略 | 仕組み |
+| --- | --- |
+| ルールベース（MA+RSI+MACD多数決） | 移動平均・RSI・MACDの3指標で多数決し、2つ一致で売買。シグナル2回連続確認付き |
+| グリッド | 価格帯を分割し、一段下がったら買い、一段上がったら売る。範囲を外れたら基準を置き直す |
+| DCA（積立） | 一定間隔ごとに同額を買い続ける |
+| AI判定（内蔵エンジン） | トレンド・モメンタム・RSI・MACD・ボラティリティを材料にスコア判定（理由付き）。外部LLM接続は差し込み口のみで既定OFF、APIキーは保存も送信もしない |
+| 裁定取引 | 複数取引所の価格差を検出し、仮想で両建て（安く買って高く売る）を記録する |
+| スキャルピング | 短期MAの勢いで入り、利確/損切り幅で素早く出る。板スプレッドが広いときは入らない |
+| マーケットメイキング | 現在価格の上下に仮想指値を置き、価格が触れたら約定する想定で回す。在庫損切り付き |
+
+## 取引所アダプタ（15件）
+
+Binance / Coinbase / Kraken / Bitstamp / Bitfinex / KuCoin / Bybit / OKX /
+Gate.io / MEXC / HTX / bitFlyer / Coincheck / Zaif / bitbank の
+統一インターフェース（価格・OHLCV・板・残高照合の形）と能力表
+（成行可否・OHLCV可否・テストネット有無など）を持ちます。
+
+- 公開価格がキーなしで取れる取引所は実際に取得します。
+- 取れない取引所は合成サンプル価格（架空）へフォールバックし、画面に `fallback` と明示します。
+- 注文送信は実装していません。売買はすべて仮想約定エンジンが受けます。
+- 外部APIへの問い合わせはキャッシュと間隔の下限で抑えています。
+
+## 安全装置（8層＋緊急停止）
+
+1. 日次損失上限（既定 -2% でその日は停止）
+2. 週次損失上限（既定 -5% で一時停止）
+3. ドローダウン上限（既定 15% で一時停止）
+4. 連敗停止（既定 3連敗で一時停止）
+5. 1日注文数上限（既定 20件）
+6. シグナル2回連続確認（ルールベース・AI判定）
+7. 価格急変で一時停止（既定 5%）
+8. 仮想ポジションと取引記録の照合チェック（不一致で停止、手動解除のみ）
+9. 緊急停止スイッチ（ダッシュボード・APIから）
+
+一時停止はクールダウン後に自動で再開を試み、条件が続いていれば再び止まります。
+しきい値は `config.json` の `safety` で変更できます。
+
+## バックテストと仮想売買
+
+- バックテストは手数料（既定0.1%）とスリッページ（既定0.05%）込みで、
+  成績サマリー、単純保有との比較、取引ログCSV、資産推移CSVを出します。
+  既定データは合成サンプル（架空）です。
+- 仮想売買は状態を `output/paper_state.json` に保存し、
+  同じ時刻の価格を二重に処理しないことで二重売買を防ぎます。
+- 状態ファイルが消えても、合成サンプル価格で初期化して壊れずに起動します。
+
+## REST API
+
+ダッシュボードとは別に、REST APIとSSE（リアルタイム更新）があります。
+
+| メソッド | パス | 内容 |
+| --- | --- | --- |
+| GET | `/health` | ヘルスチェック（認証不要） |
+| GET | `/api/state` | 現在価格・仮想残高・保有・損益・戦略・判断理由・安全装置 |
+| GET | `/api/strategies` | 戦略一覧と現在選択中 |
+| GET | `/api/exchanges` | 15取引所の能力表と現在価格（live/fallback明示） |
+| GET | `/api/history` | 取引履歴と資産推移 |
+| GET | `/api/config` | 安全な設定のサブセット |
+| GET | `/api/backtest?strategy=trend` | バックテスト結果 |
+| GET | `/api/trades.csv` / `/api/equity.csv` | CSVダウンロード |
+| GET | `/api/events` | SSEで状態を定期配信 |
+| POST | `/api/start` / `/api/stop` | Bot開始/停止 |
+| POST | `/api/tick` | 仮想売買チェック1回（`{"offline": true}` で合成価格） |
+| POST | `/api/strategy` | 戦略切替（`{"strategy": "grid"}`） |
+| POST | `/api/emergency` / `/api/reset` | 緊急停止 / 停止解除・リセット |
+| POST | `/api/settings` | 注文額・間隔などの設定変更 |
+
+### 認証（公開環境向け）
+
+- **閲覧は公開が既定**です。非公開にしたい場合は環境変数 `AUTOTRADER_PUBLIC_VIEW=0`。
+- **操作系API（POST）は管理トークン必須**です。環境変数 `AUTOTRADER_ADMIN_TOKEN` に
+  トークンを設定し、リクエストヘッダ `X-Admin-Token`（または `Authorization: Bearer ...`）で送ります。
+  トークンの実値はコードやこのREADMEには書かれていません。
+- トークン未設定時は、ローカル実行で同じPC（ループバック）からの操作だけを許可します。
+  公開環境（`PORT` 環境変数がある場合）はトークン未設定だと操作を全面拒否するので、
+  公開URLに置く場合は必ずトークンを設定してください。
+- 操作系APIにはレート制限があり、価格取得間隔にも下限（10秒）があります。
+
+## Railwayへのデプロイ
+
+`Dockerfile` と `railway.json` を用意しています（ヘルスチェックは `/health`）。
+
+1. Railwayでプロジェクト/サービスを作り、このリポジトリを接続する
+2. 環境変数 `AUTOTRADER_ADMIN_TOKEN` に十分に長いランダムなトークンを設定する
+   （閲覧を非公開にする場合だけ `AUTOTRADER_PUBLIC_VIEW=0` も設定）
+3. ドメインを発行し、ダッシュボードで管理トークンを入力して操作する
+
+注意点:
+
+- アプリは環境変数 `PORT` で待ち受け、`0.0.0.0` にバインドします。
+- Railwayのファイルシステムは再デプロイで消える前提です。仮想売買の状態が
+  消えても壊れず初期化されますが、履歴を残したい場合はボリュームの追加を検討してください。
+- Bot停止中・アイドル時は外部価格APIを叩かない設計で、常時稼働の負荷は小さく抑えています。
+  それでも常時稼働には利用料金がかかる場合があるため、料金プランを確認してください。
+
+## 実弾へ進む場合に必要な確認（このアプリには含まれていません）
+
+このアプリには実弾注文の機能がありません。将来、自分で実弾取引を検討する場合は、
+少なくとも次を確認してください。
+
+- 取引所の利用規約と年齢条件（未成年は保護者の同意や口座開設可否の確認が必要な場合があります）
+- APIキーの権限設定（出金権限は付けない、IP制限など）と保管方法
+- 1回あたり・1日あたりの上限金額、損失上限の設定
+- 手数料、スプレッド、税金の扱い
+- まず少額・テストネット・仮想売買で十分に検証すること
+
+## ファイル構成
+
+```
+bot.py          戦略・安全装置・仮想売買エンジン・バックテスト・CLI
+exchanges.py    15取引所の公開価格アダプタと能力表
+server.py       REST API・SSE・ダッシュボード・PWA
+config.json     設定（戦略・安全装置のしきい値など）
+start.bat       Windows用ダブルクリック起動
+tests/          自動テスト
+Dockerfile      Railway等のコンテナ実行用
+railway.json    Railway設定（ヘルスチェック等）
 ```
 
-macOS/Linux:
+## ライセンス
 
-```bash
-source .venv/bin/activate
-```
-
-Install dependencies and configure environment:
-
-```bash
-pip install -r requirements.txt
-cp .env.example .env
-```
-
-On Windows PowerShell, use `Copy-Item .env.example .env`.
-
-Start the API:
-
-```bash
-uvicorn app.main:app --reload
-```
-
-Open `http://127.0.0.1:8000/docs` for the API documentation.
-
-## Environment variables
-
-| Variable | Required | Description |
-|---|---|---|
-| `DATABASE_URL` | No | Defaults to local SQLite |
-| `GROQ_API_KEY` | No | Enables AI market commentary |
-| `GROQ_MODEL` | No | Groq model identifier |
-
-Never commit a real API key or production database URL.
-
-## API
-
-- `GET /health` — application health
-- `GET /api/market/demo` — synthetic demo candles
-- `GET /api/market/ohlc?pair=XBTUSD&interval=60&limit=300` — fetch public Kraken OHLC data and save completed candles
-- `GET /api/market/candles?pair=XBTUSD&interval=60&limit=300` — read saved candles from the database
-- `POST /api/market/indicators` — calculate SMA, RSI, MACD, Bollinger Bands, and ATR
-- `POST /api/backtests` — run and save an educational historical backtest
-- `GET /api/backtests` — list recent backtests
-- `POST /api/simulations` — run and save a fee-aware scenario
-- `GET /api/simulations` — list recent scenarios
-- `POST /api/analysis` — explain supplied market metrics and optional technical indicators with Groq
-- `GET /api/analysis/history` — list saved analyses, optionally filtered by symbol
-- `GET /api/analysis/history/{id}` — retrieve one saved analysis
-- `GET /api/analysis/compare?first_id=1&second_id=2` — compare two saved analyses for the same symbol
-- `GET /api/analysis/history/{id}/market-check?interval=60` — compare a saved analysis price with the latest stored public OHLC close
-
-The demo market data is generated locally and is not live exchange data. The Kraken adapter uses its public OHLC endpoint and does not require an API key. It returns completed candles in UTC, separates the current uncommitted candle, removes duplicate timestamps, and reports gaps. A gap may mean that no trades occurred during an interval; it is not automatically proof of missing provider data. Kraken's OHLC endpoint is limited to its most recent 720 intervals.
-
-Completed Kraken candles are stored by symbol, interval, and timestamp. A database uniqueness constraint prevents duplicate records. The cache endpoint reads the latest saved candles in chronological order. Existing records are retained rather than silently overwritten.
-
-The indicator endpoint returns null values until each indicator has enough historical candles to initialize. The Groq analysis endpoint accepts optional SMA, RSI, MACD, Bollinger Band, and ATR values under the indicators field; omitted or null values are not sent to the model. Successful analyses are persisted with their input market snapshot, indicator values, model identifier, and generated explanation. History can be filtered by symbol and compared by record ID. The market-check endpoint compares the saved price with the latest public candle already stored for that symbol; it compares prices only and does not independently validate the AI explanation. EMA is initialized with an SMA seed, MACD uses the configured fast/slow EMAs and signal EMA, Bollinger Bands use population standard deviation, and ATR uses Wilder smoothing. Indicator values are descriptive calculations, not trading instructions.
-
-The backtest accepts caller-supplied historical candles and uses a simple long-only SMA crossover as an educational example. Signals are evaluated at candle close and simulated at the following candle open. Fees and slippage are configurable assumptions, not exact venue costs. Backtest results are historical simulations, not forecasts or evidence of future performance.
-
-## Tests
-
-```bash
-pytest
-```
-
-## Current scope
-
-The public market-data adapter is read-only. No exchange account authentication, private account access, API-key permissions, order placement, deposits, withdrawals, or real-money execution are included. Any future work should preserve a simulation-first boundary and require separate safety and compliance review before expanding scope.
+ライセンスは付与していません。著作権は作者に留保されます。
