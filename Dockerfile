@@ -12,6 +12,7 @@ USER appuser
 
 # Railway が PORT 環境変数を渡す。ローカルでも PORT 指定で起動できる
 ENV PORT=8080
+ENV PYTHONMALLOC=malloc MALLOC_ARENA_MAX=2 PYTHONDONTWRITEBYTECODE=1
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
